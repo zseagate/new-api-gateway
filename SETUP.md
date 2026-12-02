@@ -1,4 +1,4 @@
-# Free API Gateway (new-api) —— 安装与使用手册
+# New API Gateway (免费档聚合) —— 安装与使用手册
 
 聚合 **Numes / OpenRouter / Groq / 智谱 GLM / NVIDIA / Cloudflare** 六个第三方免费档，暴露统一 OpenAI 兼容端点给 OpenCode。
 基于 [QuantumNous/new-api](https://github.com/QuantumNous/new-api)（AGPL-3.0）自托管。
