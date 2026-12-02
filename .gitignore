@@ -20,3 +20,6 @@ one-api.db*
 .admin-cred.txt
 __pycache__/
 *.pyc
+
+# 本地配置备份（含真实 API 密钥，绝不提交）
+backups/
