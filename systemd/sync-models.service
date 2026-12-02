@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=/mnt/69FA-A272/project/free-api-gateway
-EnvironmentFile=-/mnt/69FA-A272/project/free-api-gateway/.env
-ExecStart=/usr/bin/python3 /mnt/69FA-A272/project/free-api-gateway/sync-models.py
+WorkingDirectory=/mnt/69FA-A272/project/new-api-gateway
+EnvironmentFile=-/mnt/69FA-A272/project/new-api-gateway/.env
+ExecStart=/usr/bin/python3 /mnt/69FA-A272/project/new-api-gateway/sync-models.py
 TimeoutStartSec=900

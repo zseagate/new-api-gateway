@@ -5,14 +5,14 @@ Requires=new-api.service
 
 [Service]
 Type=simple
-WorkingDirectory=/mnt/69FA-A272/project/free-api-gateway
+WorkingDirectory=/mnt/69FA-A272/project/new-api-gateway
 Environment=UPSTREAM=http://127.0.0.1:3000
 Environment=PORT=3001
-ExecStart=/usr/bin/python3 /mnt/69FA-A272/project/free-api-gateway/groq-proxy.py
+ExecStart=/usr/bin/python3 /mnt/69FA-A272/project/new-api-gateway/groq-proxy.py
 Restart=always
 RestartSec=5
-StandardOutput=append:/mnt/69FA-A272/project/free-api-gateway/groq-proxy.log
-StandardError=append:/mnt/69FA-A272/project/free-api-gateway/groq-proxy.log
+StandardOutput=append:/mnt/69FA-A272/project/new-api-gateway/groq-proxy.log
+StandardError=append:/mnt/69FA-A272/project/new-api-gateway/groq-proxy.log
 
 [Install]
 WantedBy=default.target
