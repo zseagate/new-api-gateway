@@ -1,6 +1,6 @@
 # Free API Gateway (new-api) —— 安装与使用手册
 
-聚合 **Numes / OpenRouter / Groq** 三个第三方免费档，暴露统一 OpenAI 兼容端点给 OpenCode。
+聚合 **Numes / OpenRouter / Groq / 智谱 GLM / NVIDIA / Cloudflare** 六个第三方免费档，暴露统一 OpenAI 兼容端点给 OpenCode。
 基于 [QuantumNous/new-api](https://github.com/QuantumNous/new-api)（AGPL-3.0）自托管。
 
 ---
@@ -41,6 +41,9 @@ flowchart LR
 | Numes | https://numes.ai → API keys | `sk-numes-v1-` | 9 个免费模型 |
 | OpenRouter | https://openrouter.ai/keys | `sk-or-v1-` | 100+ `:free` 模型；充值后可用付费模型（400+，如 `qwen/qwen3.8-max-0902`）；页面已中文化，支持支付宝/微信充值 |
 | Groq | https://console.groq.com/keys | `gsk_` | 高速免费推理 |
+| 智谱 GLM | https://open.bigmodel.cn → API 密钥 | `id.secret`（`.` 分隔） | GLM-4-Flash / GLM-4.7-Flash 长期 0 元 |
+| NVIDIA | https://build.nvidia.com → API key | `nvapi-` | dev-test 免费，多数模型 40 req/min |
+| Cloudflare | https://dash.cloudflare.com → Workers AI | `cfat_`（API Token） | 每日 10,000 Neurons 免费；账号 ID 填渠道 `other` 字段 |
 
 ---
 
@@ -88,15 +91,18 @@ tmux new -d -s groq-proxy "cd /home/gw/project/new-api-free-gateway && python3 g
 
 ---
 
-## 5. 添加三个渠道（控制台 →「渠道」→「添加渠道」）
+## 5. 添加六个渠道（控制台 →「渠道」→「添加渠道」）
 
-渠道类型编号已按源码 `constant/channel.go` 核对：**Custom=8**、**OpenRouter=20**。
+渠道类型编号已按源码 `constant/channel.go` 核对：**Custom=8**、**OpenRouter=20**、**OpenAI=1**、**Zhipu_v4=26**、**Cloudflare=39**。
 
 | 渠道 | 类型 | Base URL | Key | 模型（Models 字段，逗号分隔） |
 |---|---|---|---|---|
 | Numes | **自定义/Custom**（OpenAI 兼容） | `https://api.numes.ai/api/v1` | `NUMES_API_KEY` | `deepseek/deepseek-v4.1-flash:free, moonshotai/kimi-k3.1-pro:free, nvidia/nemotron-3-ultra-550b-a55b:free` |
 | OpenRouter | **OpenRouter**（内置预设） | `https://openrouter.ai/api/v1`（预设自动） | `OPENROUTER_API_KEY` | `openrouter/auto, baidu/ernie-5.5-flash-preview:free, nvidia/nemotron-3.5-super-vl:free, nvidia/nemotron-3.5-lightning:free, nvidia/nemotron-3-ultra-550b-a55b:free, nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free, recursive/flint-v1.0:free` |
 | Groq | **OpenAI**（内置类型，type=1） | `https://api.groq.com/openai` | `GROQ_API_KEY` | `qwen/qwen3.8-27b, openai/gpt-oss-120b, openai/gpt-oss-20b, allam-2-7b, openai/gpt-oss-safeguard-20b` |
+| 智谱 GLM | **Zhipu_v4**（type=26） | `https://open.bigmodel.cn` | `ZHIPU_API_KEY` | `glm-4-flash, glm-4-flash-250414, glm-4.7-flash`（0 元档） |
+| NVIDIA | **OpenAI**（type=1） | `https://integrate.api.nvidia.com` | `NVIDIA_API_KEY` | 见 sync-models 自动同步（dev-test 免费聊天模型） |
+| Cloudflare | **Cloudflare**（type=39） | `https://api.cloudflare.com` | `CLOUDFLARE_API_TOKEN`（`other` 字段填账号 ID） | 见 sync-models 自动同步（Workers AI 免费聊天模型） |
 
 添加规则：
 
@@ -281,12 +287,15 @@ systemctl --user status new-api.service groq-proxy.service
 
 `sync-models.py` 会每 6 小时自动执行：
 
-1. 拉取 Numes / OpenRouter / Groq 的 `/v1/models`
-2. 筛出免费（`:free`）与可聊天模型
+1. 拉取 Numes / OpenRouter / Groq / 智谱 / NVIDIA / Cloudflare 的模型清单
+2. 筛出免费（`:free`、0 元档、dev-test、Workers AI 免费）与可聊天模型
 3. 对尚未接入 OpenCode 的模型直接打一次最小请求做连通性测试
 4. 写入 `channels.models`、重建 `abilities` 路由表、更新令牌 `model_limits`
 5. 同步 `opencode.jsonc` 与 `~/.config/opencode/opencode.jsonc`
 6. 重启 `new-api` / `groq-proxy`，并做一次端到端抽查
+
+> **免费模型命名规则**：所有渠道中的免费模型，其 `opencode.jsonc` 里的 `name` 字段统一追加"免费"二字
+> （例如 `"Glm 4 Flash (Zhipu GLM) 免费"`），OpenCode 模型选择器据此标识。
 
 ```bash
 ./sync-models.py --dry-run   # 只看计划，不改任何东西
@@ -321,6 +330,8 @@ SYNC_MAX_TEST= SYNC_TEST_SLEEP=0 ./sync-models.py
 ```
 
 > 注意：即使充值后完全放开，上游偶发 429 时脚本仍按 `rate` 状态保留模型，不会误删。
+> 每渠道默认上限（未设 `SYNC_MAX_TEST` 时）：OpenRouter（已充值 $10，日限额 1000 次）50 个；
+> Groq / Numes 免费档限流各 12 个；智谱 / NVIDIA / Cloudflare 免费档候选较多各 30 个。
 
 ---
 

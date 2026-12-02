@@ -62,6 +62,50 @@ UPSTREAMS = {
         "output_limit": 800,
         "context_limit": 131072,
     },
+    # ---- 新增三家免费 API ----
+    4: {
+        "name": "Zhipu GLM",
+        "type": 26,  # Zhipu_v4
+        "base": "https://open.bigmodel.cn",
+        "models_path": "/api/paas/v4/models",
+        "chat_path": "/api/paas/v4/chat/completions",
+        # /models 只返回付费模型，免费 0 元档用显式清单
+        "free_models": ["glm-4-flash", "glm-4-flash-250414", "glm-4.7-flash"],
+        "exclude": [],
+        "output_limit": 4096,
+        "context_limit": 131072,
+        "label_free": True,
+    },
+    5: {
+        "name": "NVIDIA",
+        "type": 1,  # OpenAI 兼容
+        "base": "https://integrate.api.nvidia.com",
+        "models_path": "/v1/models",
+        "chat_path": "/v1/chat/completions",
+        "free_only": False,
+        # dev-test 免费，只保留聊天模型；非聊天（嵌入/审核/翻译/视频等）排除
+        # bigcode/gemma-3 上游 404（未开放），明确排除
+        "exclude": ["embed", "guard", "detector", "nvclip", "translate", "cosmos",
+                    "ising", "gliner", "arctic", "nemoretriever", "safety",
+                    "content-safety", "video", "rerank", "reranker",
+                    "bigcode/starcoder2-15b", "google/gemma-3"],
+        "output_limit": 4096,
+        "context_limit": 131072,
+        "label_free": True,
+    },
+    6: {
+        "name": "Cloudflare",
+        "type": 39,  # Cloudflare
+        "base": "https://api.cloudflare.com",
+        "chat_path": "/client/v4/accounts/{acct}/ai/v1/chat/completions",
+        "task_filter": "Text Generation",  # 只收聊天类
+        # Workers Free 不可用(403) 或需特殊字段(400) 的模型排除
+        "exclude": ["inkling-2-small", "clairic", "clef", "glm-5.3", "eurollm",
+                    "apertus", "swiss-ai", "llama-3.2-11b-vision", "deepseek-v4.1-flash-1017"],
+        "output_limit": 4096,
+        "context_limit": 131072,
+        "label_free": True,
+    },
 }
 
 # 不带上游 free 标签、但值得保留的路由模型
@@ -87,6 +131,19 @@ def load_env():
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip().strip('"').strip("'")
     return env
+
+
+def load_jsonc(path):
+    """解析 JSONC（允许 // 与 /* */ 注释，容忍尾逗号）。"""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    # 去掉行注释：仅当 // 前是行首/空白（避免误伤 URL 中的 http://）
+    text = re.sub(r'(^|\s)//[^\n]*', r'\1', text)
+    # 去掉块注释
+    text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
+    # 去掉尾逗号（JSON 不允许）
+    text = re.sub(r',(\s*[}\]])', r'\1', text)
+    return json.loads(text)
 
 
 def log(msg, lines):
@@ -120,9 +177,41 @@ def curl_json(method, url, headers=None, body=None, timeout=UPSTREAM_TIMEOUT):
     return code_i, parsed, raw
 
 
-def fetch_catalog(cid, key, lines):
+def fetch_catalog(cid, key, lines, acct=""):
     up = UPSTREAMS[cid]
-    url = up["base"] + "/v1/models"
+    # 智谱：免费 0 元档用显式清单（/models 只返回付费模型）
+    if up.get("free_models"):
+        picked = list(up["free_models"])
+        log(f"  {up['name']}: 免费清单 {len(picked)} 个候选: " + ", ".join(picked), lines)
+        return list(picked), list(picked)
+    # Cloudflare: 模型清单走 search 端点（返回 {result:[{name,task}]}）
+    if up.get("task_filter"):
+        if not acct:
+            log(f"  [WARN] {up['name']} 缺少账号 ID（other 字段），跳过", lines)
+            return [], []
+        url = f"{up['base']}/client/v4/accounts/{acct}/ai/models/search?per_page=100"
+        code, data, raw = curl_json("GET", url, {"Authorization": "Bearer " + key})
+        if code != 200 or not isinstance(data, dict):
+            log(f"  [WARN] {up['name']} 模型列表获取失败 HTTP {code}: {raw[:120]}", lines)
+            return None
+        items = data.get("result") or []
+        picked = []
+        for m in items:
+            if not isinstance(m, dict):
+                continue
+            task = (m.get("task") or {}).get("name", "") if isinstance(m.get("task"), dict) else ""
+            mid = m.get("name")
+            if not mid:
+                continue
+            if task != up["task_filter"]:
+                continue
+            if any(pat in mid.lower() for pat in up["exclude"]):
+                continue
+            picked.append(mid)
+        log(f"  {up['name']}: 上游 {len(items)} 个模型，命中 {len(picked)} 个聊天候选", lines)
+        return [m.get("name") for m in items if isinstance(m, dict) and m.get("name")], picked
+    # NVIDIA / 标准 OpenAI 兼容
+    url = up["base"] + up.get("models_path", "/v1/models")
     code, data, raw = curl_json("GET", url, {"Authorization": "Bearer " + key})
     if code != 200 or not isinstance(data, dict):
         log(f"  [WARN] {up['name']} 模型列表获取失败 HTTP {code}: {raw[:120]}", lines)
@@ -131,7 +220,7 @@ def fetch_catalog(cid, key, lines):
     ids = [m.get("id") for m in items if isinstance(m, dict) and m.get("id")]
     picked = []
     for mid in ids:
-        if up["free_only"] and ":free" not in mid:
+        if up.get("free_only") and ":free" not in mid:
             continue
         if any(pat in mid.lower() for pat in up["exclude"]):
             continue
@@ -140,7 +229,7 @@ def fetch_catalog(cid, key, lines):
     return ids, picked
 
 
-def test_upstream(cid, key, model, lines):
+def test_upstream(cid, key, model, lines, acct=""):
     """直连上游做最小请求。返回 ok/rate/billing/fail/auth。"""
     up = UPSTREAMS[cid]
     body = {
@@ -148,8 +237,10 @@ def test_upstream(cid, key, model, lines):
         "messages": [{"role": "user", "content": "Reply with exactly: OK"}],
         "max_tokens": 16,
     }
+    chat_path = up.get("chat_path", "/v1/chat/completions")
+    url = up["base"] + chat_path.replace("{acct}", acct)
     code, data, raw = curl_json(
-        "POST", up["base"] + "/v1/chat/completions",
+        "POST", url,
         {"Authorization": "Bearer " + key}, body,
     )
     if code == 200 and isinstance(data, dict) and data.get("choices"):
@@ -200,15 +291,17 @@ def read_db():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     cur = conn.cursor()
     channels = {}
-    for cid, name, models in cur.execute("SELECT id, name, models FROM channels"):
+    others = {}
+    for cid, name, models, other in cur.execute("SELECT id, name, models, other FROM channels"):
         channels[cid] = {"name": name, "models": [m for m in (models or "").split(",") if m]}
+        others[cid] = other or ""
     keys = {cid: key for cid, key in cur.execute("SELECT id, key FROM channels")}
     token = cur.execute("SELECT model_limits, model_limits_enabled FROM tokens WHERE id=1").fetchone()
     conn.close()
     whitelist = set()
     if token and token[0] and token[1]:
         whitelist = {m.strip() for m in token[0].split(",") if m.strip()}
-    return channels, keys, whitelist
+    return channels, keys, whitelist, others
 
 
 def write_db(channels, model_list):
@@ -267,9 +360,13 @@ def nice_name(mid):
 def build_entry(mid, channel_name, up):
     caps = {"tools": True, "input": ["text"], "output": ["text"]}
     caps.update(CAPABILITY_OVERRIDES.get(mid, {}))
+    base_name = f"{nice_name(mid)} ({channel_name})"
+    # 用户规则：免费模型名称后加"免费"二字（OpenCode 标注规范）
+    if up.get("label_free") or ":free" in mid:
+        base_name = f"{base_name} 免费"
     return {
         "modelID": mid,
-        "name": f"{nice_name(mid)} ({channel_name})",
+        "name": base_name,
         "capabilities": caps,
         "limit": {"context": up["context_limit"], "output": up["output_limit"]},
     }
@@ -297,6 +394,18 @@ def sync_config(gateway_models, channel_of, lines, dry_run):
                 caps[k] = v
                 log(f"  ~ 校正 {mid} capabilities.{k} = {json.dumps(v)}", lines)
                 changed = True
+
+    # 用户规则：免费模型名称后加"免费"二字（含已有模型补标）
+    # openrouter/auto、openrouter/free 是 OpenRouter 免费路由，同样标注
+    FREE_ROUTE_SUFFIX = ("openrouter/auto", "openrouter/free")
+    for mid, entry in models.items():
+        cid = channel_of.get(mid)
+        up = UPSTREAMS.get(cid)
+        is_free = mid in FREE_ROUTE_SUFFIX or (up and (up.get("label_free") or ":free" in mid))
+        if is_free and "免费" not in entry.get("name", ""):
+            entry["name"] = f"{entry['name']} 免费"
+            log(f"  ~ 标注 {mid} 免费", lines)
+            changed = True
 
     # 新增模型
     for mid in gateway_models:
@@ -332,7 +441,7 @@ def merge_global(project_cfg, lines):
         log(f"  [WARN] 未找到全局配置 {GLOBAL_CFG}，跳过", lines)
         return
     try:
-        global_cfg = json.load(open(GLOBAL_CFG, encoding="utf-8"))
+        global_cfg = load_jsonc(GLOBAL_CFG)
     except Exception as e:
         log(f"  [WARN] 全局配置解析失败: {e}", lines)
         return
@@ -382,14 +491,15 @@ def main():
         return 2
 
     log(f"== sync-models {stamp} ==", lines)
-    channels, keys, whitelist = read_db()
+    channels, keys, whitelist, others = read_db()
 
     # 1) 发现上游候选
     catalogs = {}
     for cid in UPSTREAMS:
         if cid not in keys:
             continue
-        catalogs[cid] = fetch_catalog(cid, keys[cid], lines) or ([], [])
+        acct = others.get(cid, "")
+        catalogs[cid] = fetch_catalog(cid, keys[cid], lines, acct) or ([], [])
 
     # 2) 计算各渠道目标模型
     channel_of = {}
@@ -411,11 +521,14 @@ def main():
                 dropped.append((cid, m))
 
         # 需要测试的：尚未暴露给 OpenCode 的模型（新候选 + 渠道里已有但未进白名单）
+        # 每渠道默认上限：OpenRouter 已充值 $10 放宽到 50；Groq/Numes 免费档限流保守 12；
+        # 新渠道智谱/NVIDIA/Cloudflare 免费档候选较多，放宽到 30。
+        max_test = {1: 12, 2: 50, 3: 12, 4: 12, 5: 30, 6: 30}.get(cid, 12)
+        to_test = [m for m in (keep + new) if m not in whitelist][:max_test]
         # 充值前（免费额度有限）设 SYNC_MAX_TEST=12 做保护；充值后 unset 或设大值不限制
-        to_test = [m for m in (keep + new) if m not in whitelist]
-        max_test = (env.get("SYNC_MAX_TEST") or os.environ.get("SYNC_MAX_TEST") or "").strip()
-        if max_test and max_test.isdigit():
-            to_test = to_test[:int(max_test)]
+        env_max = (env.get("SYNC_MAX_TEST") or os.environ.get("SYNC_MAX_TEST") or "").strip()
+        if env_max and env_max.isdigit():
+            to_test = to_test[:int(env_max)]
         # 测试间隔：充值前默认 1s 保守（免费额度 + 10s 限流）；充值后（rate_limit 已解除）
         # 可设 SYNC_TEST_SLEEP=0 不等待，加速同步
         raw_sleep = (env.get("SYNC_TEST_SLEEP") or os.environ.get("SYNC_TEST_SLEEP") or "1").strip()
@@ -425,8 +538,9 @@ def main():
             test_sleep = 1.0
         test_sleep = max(0.0, test_sleep)
         tested = []
+        acct = others.get(cid, "")
         for m in to_test:
-            status, detail = test_upstream(cid, keys[cid], m, lines)
+            status, detail = test_upstream(cid, keys[cid], m, lines, acct)
             if status in ("ok", "rate"):
                 tested.append(m)
                 if m in new:

@@ -5,12 +5,13 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/gw/project/new-api-free-gateway
-ExecStart=/home/gw/project/new-api-free-gateway/new-api --port 3000
+WorkingDirectory=/mnt/69FA-A272/project/free-api-gateway
+Environment=HOST=127.0.0.1
+ExecStart=/mnt/69FA-A272/project/free-api-gateway/new-api --port 3000
 Restart=always
 RestartSec=5
-StandardOutput=append:/home/gw/project/new-api-free-gateway/new-api.log
-StandardError=append:/home/gw/project/new-api-free-gateway/new-api.log
+StandardOutput=append:/mnt/69FA-A272/project/free-api-gateway/new-api.log
+StandardError=append:/mnt/69FA-A272/project/free-api-gateway/new-api.log
 
 [Install]
 WantedBy=default.target
