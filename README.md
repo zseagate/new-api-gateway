@@ -22,11 +22,11 @@ OpenCode 官方目录已内置 **OpenRouter / Groq / NVIDIA / Cloudflare / 智�
 | 智谱 GLM | `zhipuai` | <https://open.bigmodel.cn>（API 密钥） | GLM-4-Flash / GLM-4.7-Flash 0 元档 |
 
 只有 **Numes**（`https://api.numes.ai/api/v1`，`sk-numes-v1-` 开头，免费档 9 个 `:free` 模型）
-不在 OpenCode 官方目录，由本仓库提供配置块：
+不在 OpenCode 官方目录，由独立仓库 [numes-opencode-config](https://github.com/zseagate/numes-opencode-config) 提供配置块：
 
 ```bash
-git clone git@github.com:zseagate/new-api-gateway.git
-cd new-api-gateway
+git clone git@github.com:zseagate/numes-opencode-config.git
+cd numes-opencode-config
 bash scripts/setup.sh            # /connect 模式：只合并 numes provider 配置（不含 Key）
 # 然后在 OpenCode 里 /connect -> 选「Numes」-> 粘贴 API Key（存入凭据库，立即生效）
 # 可选：SET_DEFAULT_MODEL=1 bash scripts/setup.sh 把默认模型设为 numes/deepseek-flash-free
@@ -59,17 +59,12 @@ docker compose up -d      # 打开 http://127.0.0.1:3000 走设置向导
 new-api-gateway/
 ├── README.md                          # 本文档
 ├── SETUP.md                           # 网关完整安装手册
-├── opencode.jsonc                     # OpenCode 对接配置（numes 直连块 + gw 网关块）
-├── models.json                        # Numes 模型定义（可增删）
-├── templates/
-│   └── opencode-providers.jsonc       # numes provider 配置块模板（Key 为占位符）
-├── scripts/
-│   ├── setup.sh                       # Numes 一键配置（幂等，可重复运行）
-│   └── sync-models.py                # 每 6h 同步上游免费模型、测试连通性、更新网关与配置
+├── opencode.jsonc                     # OpenCode 对接配置（gw 网关块；Numes 直连块见 numes-opencode-config）
 ├── docker-compose.yml                 # new-api 单实例（SQLite，仅绑定 127.0.0.1:3000）
 ├── .env.example                       # 上游 Key 模板（真实值放 .env）
 ├── groq-proxy.py                      # Groq 提示词截断代理（控制免费档 ITPM）
 ├── verify.sh                          # 网关 / 渠道连通性验证
+├── sync-models.py                     # 每 6h 同步上游免费模型、测试连通性、更新网关与配置
 └── systemd/                           # 开机自启与定时同步 unit
 ```
 

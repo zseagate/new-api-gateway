@@ -151,9 +151,11 @@ chmod +x verify.sh && ./verify.sh   # 列模型 + 抽查三条渠道各一个模
 OpenCode 官方目录已内置 **OpenRouter / Groq / NVIDIA / Cloudflare / 智谱 GLM（`zhipuai`）**，
 无需配置，在 OpenCode 里 `/connect` 选对应 provider、粘贴 API Key 即可（Key 存入 OpenCode 凭据库，立即生效）。
 
-只有 **Numes** 不在官方目录，用本仓库脚本合并配置块：
+只有 **Numes** 不在官方目录，用独立仓库 [numes-opencode-config](https://github.com/zseagate/numes-opencode-config) 的脚本合并配置块：
 
 ```bash
+git clone git@github.com:zseagate/numes-opencode-config.git
+cd numes-opencode-config
 bash scripts/setup.sh            # /connect 模式（默认）：只合并 numes provider 配置（不含 Key）
 # 然后 /connect -> 选「Numes」-> 粘贴 API Key
 # 手动模式：NUMES_API_KEY=sk-numes-v1-xxx bash scripts/setup.sh（Key 直写 settings.apiKey）
@@ -365,10 +367,7 @@ SYNC_MAX_TEST= SYNC_TEST_SLEEP=0 ./sync-models.py
 |---|---|
 | `docker-compose.yml` | new-api 单实例（SQLite，仅 `127.0.0.1:3000`） |
 | `.env.example` | 上游 Key 模板（真实值放 gitignored `.env`） |
-| `opencode.jsonc` | OpenCode 对接配置（numes 直连块 + gw 网关块，随同步自动增删） |
-| `models.json` | Numes 模型定义（可增删） |
-| `templates/opencode-providers.jsonc` | numes provider 配置块模板（Key 为占位符） |
-| `scripts/setup.sh` | Numes 一键配置（幂等，可重复运行） |
+| `opencode.jsonc` | OpenCode 对接配置（gw 网关块，随同步自动增删；Numes 直连块见 numes-opencode-config） |
 | `groq-proxy.py` | Groq 提示词截断代理（控制 ITPM） |
 | `verify.sh` | 网关/渠道连通性验证 |
 | `sync-models.py` | 定期拉取免费模型、测连通、写回配置 |
