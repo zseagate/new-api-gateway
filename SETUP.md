@@ -7,6 +7,12 @@
 
 ## 1. 架构总览
 
+两种用法：
+
+- **路线 A（直连）**：OpenCode 官方内置 OpenRouter / Groq / NVIDIA / Cloudflare / 智谱 GLM（`zhipuai`），
+  `/connect` 粘贴各家的 Key 即可，**无需本仓库任何配置**；只有 Numes 需要 `scripts/setup.sh` 合并配置块。
+- **路线 B（网关聚合）**：客户端只用一把网关令牌访问 `127.0.0.1:3000/v1`，new-api 按请求里的 `model` 路由到对应渠道。
+
 ```mermaid
 flowchart LR
     subgraph Client["客户端层"]
@@ -140,8 +146,26 @@ chmod +x verify.sh && ./verify.sh   # 列模型 + 抽查三条渠道各一个模
 
 ## 7. 接入 OpenCode
 
-把 [opencode.jsonc](./opencode.jsonc) 合并进你的 `~/.config/opencode/opencode.jsonc`（或项目级 `opencode.jsonc`），
-确保 shell 里导出了 `NEW_API_TOKEN`：
+### 7.1 直连（推荐日常使用）
+
+OpenCode 官方目录已内置 **OpenRouter / Groq / NVIDIA / Cloudflare / 智谱 GLM（`zhipuai`）**，
+无需配置，在 OpenCode 里 `/connect` 选对应 provider、粘贴 API Key 即可（Key 存入 OpenCode 凭据库，立即生效）。
+
+只有 **Numes** 不在官方目录，用本仓库脚本合并配置块：
+
+```bash
+bash scripts/setup.sh            # /connect 模式（默认）：只合并 numes provider 配置（不含 Key）
+# 然后 /connect -> 选「Numes」-> 粘贴 API Key
+# 手动模式：NUMES_API_KEY=sk-numes-v1-xxx bash scripts/setup.sh（Key 直写 settings.apiKey）
+# 可选：SET_DEFAULT_MODEL=1 bash scripts/setup.sh（默认模型设为 numes/deepseek-flash-free）
+```
+
+模型引用：`numes/<模型键>`，如 `numes/deepseek-flash-free`、`numes/glm-5.3-flash`。
+
+### 7.2 网关聚合（本仓库核心）
+
+把 [opencode.jsonc](./opencode.jsonc) 里的 `gw` 块合并进你的 `~/.config/opencode/opencode.jsonc`
+（或项目级 `opencode.jsonc`），确保 shell 里导出了 `NEW_API_TOKEN`：
 
 ```bash
 export NEW_API_TOKEN=sk-xxxx   # 或写入 .env 并 source
@@ -178,7 +202,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["cp .env.example .env<br/>填三个上游 Key"] --> B["source .env"]
+    A["cp .env.example .env<br/>填六个上游 Key"] --> B["source .env"]
     B --> C["docker compose up -d"]
     C --> D["打开 127.0.0.1:3000<br/>设置向导建管理员"]
     D --> E["添加渠道<br/>Numes / OpenRouter / Groq"]
@@ -341,7 +365,10 @@ SYNC_MAX_TEST= SYNC_TEST_SLEEP=0 ./sync-models.py
 |---|---|
 | `docker-compose.yml` | new-api 单实例（SQLite，仅 `127.0.0.1:3000`） |
 | `.env.example` | 上游 Key 模板（真实值放 gitignored `.env`） |
-| `opencode.jsonc` | OpenCode 对接配置（V2，随同步自动增删） |
+| `opencode.jsonc` | OpenCode 对接配置（numes 直连块 + gw 网关块，随同步自动增删） |
+| `models.json` | Numes 模型定义（可增删） |
+| `templates/opencode-providers.jsonc` | numes provider 配置块模板（Key 为占位符） |
+| `scripts/setup.sh` | Numes 一键配置（幂等，可重复运行） |
 | `groq-proxy.py` | Groq 提示词截断代理（控制 ITPM） |
 | `verify.sh` | 网关/渠道连通性验证 |
 | `sync-models.py` | 定期拉取免费模型、测连通、写回配置 |
