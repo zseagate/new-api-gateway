@@ -10,7 +10,7 @@
 两种用法：
 
 - **路线 A（直连）**：OpenCode 官方内置 OpenRouter / Groq / NVIDIA / Cloudflare / 智谱 GLM（`zhipuai`），
-  `/connect` 粘贴各家的 Key 即可，**无需本仓库任何配置**；只有 Numes 需要 `scripts/setup.sh` 合并配置块。
+  `/connect` 粘贴各家的 Key 即可，**无需本仓库任何配置**；只有 Numes 需要 [numes-opencode-config](https://github.com/zseagate/numes-opencode-config) 的 `scripts/setup.sh` 合并配置块。
 - **路线 B（网关聚合）**：客户端只用一把网关令牌访问 `127.0.0.1:3000/v1`，new-api 按请求里的 `model` 路由到对应渠道。
 
 ```mermaid
